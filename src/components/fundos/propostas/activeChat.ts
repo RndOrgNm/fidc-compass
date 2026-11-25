@@ -35,6 +35,11 @@ export function useActiveChat(key: string): [boolean, (open: boolean) => void] {
   return [current === key, setOpen];
 }
 
+/** Whether any proposal's chat is open: the layout makes room for the panel beside the page. */
+export function useChatPanelOpen(): boolean {
+  return useSyncExternalStore(subscribe, () => active) !== null;
+}
+
 /** Closes whichever chat is open, for tests that start from a clean screen. */
 export function closeActiveChat() {
   setActive(null);

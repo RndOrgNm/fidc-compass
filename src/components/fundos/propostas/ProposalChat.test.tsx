@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RUN_EVENTS } from "@/lib/agui/fixtures";
 import type { ProposalThread, Thread } from "@/lib/api/threadsService";
-import { closeActiveChat } from "./activeChat";
+import { closeActiveChat, useChatPanelOpen } from "./activeChat";
 import { ProposalChat } from "./ProposalChat";
 
 const service = vi.hoisted(() => ({
@@ -129,6 +129,26 @@ describe("ProposalChat", () => {
 
     expect(elsewhere).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Conversa sobre a proposta")).toBeInTheDocument();
+  });
+
+  it("tells the layout a chat is open, so it can make room for the panel, and when it closes", async () => {
+    function Layout() {
+      return <span>{useChatPanelOpen() ? "with chat" : "without chat"}</span>;
+    }
+    const user = userEvent.setup();
+    render(
+      <>
+        <Layout />
+        <ProposalChat proposal={{ obrigacaoId: "ob-1" }} />
+      </>,
+    );
+    expect(screen.getByText("without chat")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", ICON));
+    expect(await screen.findByText("with chat")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByText("without chat")).toBeInTheDocument();
   });
 
   it("keeps one chat open: opening another proposal's chat closes the first", async () => {

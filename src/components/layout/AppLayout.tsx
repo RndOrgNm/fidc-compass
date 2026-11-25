@@ -5,6 +5,8 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AlertsBell } from "@/components/layout/AlertsBell";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { useChatPanelOpen } from "@/components/fundos/propostas/activeChat";
+import { cn } from "@/lib/utils";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -46,6 +48,7 @@ export function AppLayout({ children, title, headerRight }: AppLayoutProps) {
   const location = useLocation();
 
   const pageTitle = getPageTitle(location.pathname, title);
+  const chatOpen = useChatPanelOpen();
 
   useEffect(() => {
     document.title = `${pageTitle} · EMET Compass`;
@@ -57,7 +60,15 @@ export function AppLayout({ children, title, headerRight }: AppLayoutProps) {
       <div className="min-h-screen flex w-full">
         <AppSidebar />
         
-        <div className="flex-1 flex flex-col min-w-0">
+        {/* With a proposal's chat open, a wide screen makes room for its panel (28rem, sm:max-w-md in
+            ProposalChat) so the page is beside it, not under it; a narrow one keeps it on top. */}
+        <div
+          className={cn(
+            "flex-1 flex flex-col min-w-0 transition-[padding] duration-300",
+            chatOpen && "xl:pr-[28rem]",
+          )}
+          data-chat-open={chatOpen || undefined}
+        >
           <header className="h-16 border-b bg-background flex items-center justify-between px-6 sticky top-0 z-10">
             <div className="flex items-center gap-4">
               <SidebarTrigger />
