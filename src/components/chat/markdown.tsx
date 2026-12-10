@@ -50,7 +50,7 @@ export function markdownComponents(citations: Citation[], onOpen: (citation: Cit
     ...MARKDOWN_COMPONENTS,
     a: ({ node, href, children, ...props }: Tag<"a">) => {
       if (href?.startsWith(`#${UNKNOWN_SOURCE}:`)) {
-        const written = href.slice(UNKNOWN_SOURCE.length + 2);
+        const written = decodeURIComponent(href.slice(UNKNOWN_SOURCE.length + 2));
         return (
           <span
             className="mx-0.5 align-baseline text-muted-foreground"

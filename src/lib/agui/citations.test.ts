@@ -167,4 +167,32 @@ describe("resolveMarkers", () => {
     expect(resolveMarkers("Sem fontes.", table)).toEqual({ text: "Sem fontes.", citations: [] });
     expect(resolveMarkers("Vale [sj6tdsf].", new Map()).text).toBe("Vale.");
   });
+
+  describe("a row of a spreadsheet, cited by its own id", () => {
+    const ROW_14 = { ref: "Balancete!14", label: "Balancete!14", text: "Conta (A): 42 · Saldo (F): 1000.5" };
+    const SPACED = { ref: "Plano de contas!3", label: "Plano de contas!3", text: "A: 1" };
+    const rows = tableOf(ROW_14, SPACED, CHUNK_33);
+
+    it("is a source like a chunk, numbered with the others, with no page", () => {
+      const { text, citations } = resolveMarkers("O saldo é 1000,5 [Balancete!14], e o grupo [Plano de contas!3].", rows);
+      expect(text).toBe("O saldo é 1000,5 [[1]](#cite-1), e o grupo [[2]](#cite-2).");
+      expect(citations[0]).toMatchObject({ n: 1, ref: "Balancete!14", text: ROW_14.text, pageStart: null });
+    });
+
+    it("is unknown when the row was not read, with the sheet name kept whole in the link", () => {
+      const { text, citations } = resolveMarkers("Vale [Plano de contas!99].", rows);
+      expect(text).toBe("Vale [[Plano de contas!99?]](#cite-unknown:Plano%20de%20contas!99).");
+      expect(citations).toEqual([]);
+    });
+
+    it("leaves a bracket with an exclamation but no row number alone", () => {
+      const text = "Atenção [importante!] e [Balancete!].";
+      expect(resolveMarkers(text, rows)).toEqual({ text, citations: [] });
+    });
+
+    it("hides a row marker that has only half arrived while the answer streams", () => {
+      expect(resolveMarkers("O saldo é [Balancete!1", rows).text).toBe("O saldo é ");
+      expect(resolveMarkers("O saldo é [Balancete!", rows).text).toBe("O saldo é ");
+    });
+  });
 });

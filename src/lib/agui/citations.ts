@@ -25,10 +25,11 @@ export interface Citation extends CitedPassage {
   n: number;
 }
 
-// A search result's id is an `s` and base-36 digits; a chunk of the document is `c` and a number.
-// The model sometimes copies an id wrong (a character lost from the middle, or the end cut), so
-// the shape allows any `s…`.
-const PASSAGE_MARKER = /(\s?)\[(s[0-9a-z]+|c\d+)\]/g;
+// A search result's id is an `s` and base-36 digits; a chunk of the document is `c` and a number;
+// a row of a spreadsheet is `<sheet>!<row>` (`Balancete!14`; Excel forbids brackets in a sheet name,
+// so the marker ends at the first `]`). The model sometimes copies an id wrong (a character lost
+// from the middle, or the end cut), so the shape allows any `s…`.
+const PASSAGE_MARKER = /(\s?)\[(s[0-9a-z]+|c\d+|[^[\]\n]+![0-9]+)\]/g;
 /** The link target of a citation no passage answers to, drawn with what the model wrote and a `?`
  *  (`[s4?]`) instead of a number: the target ends with `:` and what the model wrote. */
 export const UNKNOWN_SOURCE = "cite-unknown";
@@ -36,8 +37,9 @@ export const UNKNOWN_SOURCE = "cite-unknown";
 // plain word such as `[sobre]` does not.
 const FULL_ID_DIGITS = 6;
 const MIN_PREFIX_DIGITS = 4;
-// A marker that has only half arrived while the answer streams: `[sj6` at the very end.
-const HALF_MARKER_AT_END = /\[(?:s[0-9a-z]*|c\d*)$/;
+// A marker that has only half arrived while the answer streams: `[sj6`, or `[Balancete!1`, at the
+// very end.
+const HALF_MARKER_AT_END = /\[(?:s[0-9a-z]*|c\d*|[^[\]\n]+![0-9]*)$/;
 
 function numberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -116,7 +118,8 @@ export function resolveMarkers(text: string, table: PassageTable): { text: strin
       if (table.size === 0) return "";
       const shortWord = ref.startsWith("s") && ref.length - 1 < FULL_ID_DIGITS && !/\d/.test(ref);
       // A source the answer cites and that cannot be told is shown as such, never taken out.
-      return shortWord ? marker : `${lead}[[${ref}?]](#${UNKNOWN_SOURCE}:${ref})`;
+      // Encoded in the link: a sheet name may have spaces, which would end the link target.
+      return shortWord ? marker : `${lead}[[${ref}?]](#${UNKNOWN_SOURCE}:${encodeURIComponent(ref)})`;
     }
     let citation = numbered.get(passage.ref);
     if (!citation) {
