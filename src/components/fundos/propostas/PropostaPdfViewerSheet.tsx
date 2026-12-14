@@ -4,6 +4,8 @@ import { ChevronLeft, ChevronRight, ExternalLink, FileText, Loader2, X } from "l
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
 import { PdfPagesViewer } from "@/components/PdfPagesViewer";
+import { XlsxViewerTable } from "@/components/XlsxViewerTable";
+import { isSpreadsheet, spreadsheetRowOf } from "@/lib/spreadsheetSource";
 import type { PropostaFonte } from "@/types/propostas";
 
 /**
@@ -12,9 +14,14 @@ import type { PropostaFonte } from "@/types/propostas";
  * one column that scrolls, opened straight at the clicked source's first page, with
  * Anterior/Próxima and the page counter following the scroll.
  *
- * The cited excerpt (`fonte.texto`) is shown only when there is no file to draw (Word
- * can't be drawn, and a proposal may have no file): then it is all the sheet has. With a
- * PDF it is not repeated, since the page opens where the source is.
+ * A spreadsheet is drawn by `XlsxViewerTable` instead, on the sheet the source names
+ * (`Balancete!14`), scrolled to the cited row and marked, with Excel's row numbers and
+ * column letters; the footer says which row it is.
+ *
+ * The cited excerpt (`fonte.texto`) is shown when there is no file to draw (Word can't be
+ * drawn, and a proposal may have no file): then it is all the sheet has. With a PDF it is
+ * not repeated, since the page opens where the source is; with a spreadsheet it is, since
+ * it names each cell of the row by its column's header.
  *
  * Whoever opens the Sheet is responsible for supplying the file bytes
  * (`fileData`) and whether they are still `loading` — this component doesn't
@@ -51,6 +58,9 @@ export function PropostaPdfViewerSheet({
   }, [open, startPage]);
 
   const hasFile = fileData != null;
+  const spreadsheet = isSpreadsheet(arquivoNome);
+  const cited = spreadsheetRowOf(fonte?.chunkId);
+  const paged = hasFile && !spreadsheet;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
@@ -77,6 +87,15 @@ export function PropostaPdfViewerSheet({
               <Loader2 className="h-8 w-8 animate-spin" />
               <span className="text-sm">Carregando documento...</span>
             </div>
+          ) : hasFile && spreadsheet ? (
+            <XlsxViewerTable
+              fileData={fileData}
+              currentSheet={1}
+              sheetName={cited?.sheet}
+              highlightRow={cited?.row}
+              headings
+              className="h-full w-full"
+            />
           ) : hasFile ? (
             <PdfPagesViewer
               pdfData={fileData}
@@ -92,9 +111,9 @@ export function PropostaPdfViewerSheet({
           )}
         </div>
 
-        {/* The page opens where the source is, so the excerpt is only shown when there is no
-            file to draw: then it is all the panel has. */}
-        {fonte && !hasFile && !loading && (
+        {/* A PDF opens where the source is, so its excerpt is only shown when there is no file to
+            draw. A spreadsheet's excerpt is its row with each cell named, kept under the sheet. */}
+        {fonte && (!hasFile || spreadsheet) && !loading && (
           <div className="max-h-[40%] flex-shrink-0 overflow-y-auto border-t bg-muted/30 px-6 py-3 text-[12.5px] text-muted-foreground">
             <span className="font-medium text-foreground">{fonte.trecho}:</span> “{fonte.texto}”
           </div>
@@ -102,10 +121,14 @@ export function PropostaPdfViewerSheet({
 
         <SheetFooter className="flex flex-shrink-0 items-center justify-between border-t px-6 py-4">
           <span className="text-sm text-muted-foreground">
-            {hasFile ? `Página ${currentPage} de ${totalPages}` : null}
+            {paged
+              ? `Página ${currentPage} de ${totalPages}`
+              : hasFile && cited
+                ? `Linha ${cited.row} · ${cited.sheet}`
+                : null}
           </span>
           <div className="flex gap-2">
-            {hasFile && (
+            {paged && (
               <>
                 <Button
                   variant="outline"

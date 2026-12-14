@@ -15,6 +15,7 @@ import { usePdfBytes } from "@/hooks/usePdfBytes";
 import { useThreadConversation } from "@/hooks/useThreadConversation";
 import type { ChatItem } from "@/lib/agui/chatItems";
 import type { Citation } from "@/lib/agui/citations";
+import { isViewableFile } from "@/lib/spreadsheetSource";
 import {
   findProposalThread,
   listThreads,
@@ -198,8 +199,8 @@ export function ProposalChat({ proposal, file }: { proposal: ProposalRef; file?:
   const [threadId, setThreadId] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [source, setSource] = useState<Citation | null>(null);
-  // Only a PDF can be drawn; anything else shows the cited text alone, as the proposals tab does.
-  const pdf = usePdfBytes(source != null && file && /\.pdf$/i.test(file.nome) ? file.url : null);
+  // A PDF or a spreadsheet can be drawn; anything else shows the cited text alone, as the proposals tab does.
+  const pdf = usePdfBytes(source != null && file && isViewableFile(file.nome) ? file.url : null);
 
   // The viewer on the left belongs to the chat on the right: when the chat closes, or another one
   // takes its place, a source of this proposal is not left open.

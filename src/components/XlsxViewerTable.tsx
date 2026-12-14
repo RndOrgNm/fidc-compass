@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 
 interface XlsxViewerTableProps {
   fileData: ArrayBuffer | null;
+  /** The sheet to show, counted from 1; `sheetName` wins when given and found. */
   currentSheet: number;
+  /** The sheet to show by name, as a citation names it (`Balancete`). */
+  sheetName?: string;
+  /** A row to mark and scroll to, numbered as in Excel (the sheet's first row is 1). */
+  highlightRow?: number;
+  /** Excel's row numbers and column letters along the edges, so a cited row and cell can be found by eye. */
+  headings?: boolean;
   onSheetNames?: (names: string[]) => void;
   className?: string;
 }
@@ -11,9 +18,13 @@ interface XlsxViewerTableProps {
 export function XlsxViewerTable({
   fileData,
   currentSheet,
+  sheetName: wantedSheet,
+  highlightRow,
+  headings = false,
   onSheetNames,
   className = "",
 }: XlsxViewerTableProps) {
+  const highlighted = useRef<HTMLTableRowElement | null>(null);
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,10 +47,11 @@ export function XlsxViewerTable({
     }
   }, [fileData, onSheetNames]);
 
-  const { grid, merges } = useMemo(() => {
-    const empty = { grid: [] as string[][], merges: [] };
+  const { grid, merges, origin } = useMemo(() => {
+    const empty = { grid: [] as string[][], merges: [], origin: { r: 0, c: 0 } };
     if (!workbook) return empty;
-    const sheetName = workbook.SheetNames[currentSheet - 1];
+    const sheetName =
+      wantedSheet && workbook.SheetNames.includes(wantedSheet) ? wantedSheet : workbook.SheetNames[currentSheet - 1];
     const sheet = sheetName ? workbook.Sheets[sheetName] : null;
     if (!sheet || !sheet["!ref"]) return empty;
 
@@ -59,8 +71,14 @@ export function XlsxViewerTable({
       s: { r: merge.s.r - range.s.r, c: merge.s.c - range.s.c },
       e: { r: merge.e.r - range.s.r, c: merge.e.c - range.s.c },
     }));
-    return { grid: g, merges: m };
-  }, [workbook, currentSheet]);
+    // Where the grid starts on the sheet: its first row and column are not always A1.
+    return { grid: g, merges: m, origin: range.s };
+  }, [workbook, currentSheet, wantedSheet]);
+
+  // The marked row is brought into view once it is drawn, as a PDF opens at the cited page.
+  useEffect(() => {
+    highlighted.current?.scrollIntoView?.({ block: "center" });
+  }, [grid, highlightRow]);
 
   // Merged cells: sheet_to_json-style flattening only keeps the value in the
   // top-left cell, so a merged block reads as mostly blank. Track spans so
@@ -111,25 +129,61 @@ export function XlsxViewerTable({
   return (
     <div className={`overflow-auto bg-white text-slate-900 ${className}`}>
       <table className="min-w-full border-collapse text-sm">
-        <tbody>
-          {grid.map((row, i) => (
-            <tr key={i} className={i === 0 ? "bg-slate-100 font-medium" : "even:bg-slate-50"}>
-              {row.map((cell, j) => {
-                const span = spans.get(`${i},${j}`);
-                if (span === "skip") return null;
-                return (
-                  <td
-                    key={j}
-                    rowSpan={span?.rowSpan}
-                    colSpan={span?.colSpan}
-                    className="border border-slate-200 px-3 py-1.5 whitespace-nowrap"
-                  >
-                    {cell}
-                  </td>
-                );
-              })}
+        {headings && (
+          <thead>
+            <tr className="bg-slate-200 text-[11px] text-slate-600">
+              <th scope="col" className="border border-slate-300 px-2" />
+              {(grid[0] ?? []).map((_, j) => (
+                <th key={j} scope="col" className="border border-slate-300 px-2 py-0.5 font-medium">
+                  {XLSX.utils.encode_col(origin.c + j)}
+                </th>
+              ))}
             </tr>
-          ))}
+          </thead>
+        )}
+        <tbody>
+          {grid.map((row, i) => {
+            const excelRow = origin.r + i + 1;
+            const marked = highlightRow === excelRow;
+            return (
+              <tr
+                key={i}
+                ref={marked ? highlighted : undefined}
+                data-row={excelRow}
+                aria-current={marked ? "true" : undefined}
+                className={
+                  marked
+                    ? "bg-amber-100 font-medium outline outline-2 outline-amber-400"
+                    : i === 0
+                      ? "bg-slate-100 font-medium"
+                      : "even:bg-slate-50"
+                }
+              >
+                {headings && (
+                  <th
+                    scope="row"
+                    className="border border-slate-300 bg-slate-200 px-2 text-right text-[11px] font-medium text-slate-600"
+                  >
+                    {excelRow}
+                  </th>
+                )}
+                {row.map((cell, j) => {
+                  const span = spans.get(`${i},${j}`);
+                  if (span === "skip") return null;
+                  return (
+                    <td
+                      key={j}
+                      rowSpan={span?.rowSpan}
+                      colSpan={span?.colSpan}
+                      className="border border-slate-200 px-3 py-1.5 whitespace-nowrap"
+                    >
+                      {cell}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PropostaReason } from "@/components/fundos/propostas/PropostaReason";
 import { ProposalFileGroup } from "@/components/fundos/propostas/ProposalFileGroup";
 import { groupByFile } from "@/lib/propostaGroups";
+import { isViewableFile } from "@/lib/spreadsheetSource";
 import { ProposalChat } from "@/components/fundos/propostas/ProposalChat";
 import { PropostaPdfViewerSheet } from "@/components/fundos/propostas/PropostaPdfViewerSheet";
 import { PropostaDocumentoEditDialog } from "@/components/fundos/propostas/PropostaDocumentoEditDialog";
@@ -150,9 +151,8 @@ export function PropostasContent({
     });
   };
 
-  // Only a PDF can be drawn by the viewer; anything else shows the cited text alone.
-  const isPdf = viewer != null && /\.pdf$/i.test(viewer.arquivoNome);
-  const file = usePdfBytes(isPdf ? viewer.fileUrl : null);
+  // The viewer draws a PDF or a spreadsheet; anything else shows the cited text alone.
+  const file = usePdfBytes(viewer != null && isViewableFile(viewer.arquivoNome) ? viewer.fileUrl : null);
 
   const openSource = (
     arquivoNome: string,

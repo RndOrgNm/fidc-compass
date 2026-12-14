@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import * as XLSX from "xlsx";
 
 import { PropostaPdfViewerSheet } from "./PropostaPdfViewerSheet";
 
@@ -133,5 +134,39 @@ describe("PropostaPdfViewerSheet", () => {
       "_blank",
       "noopener,noreferrer",
     );
+  });
+
+  describe("a spreadsheet", () => {
+    // Made-up data: a cover sheet first, so the cited sheet is not the first one.
+    const xlsx = () => {
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Capa"]]), "Capa");
+      XLSX.utils.book_append_sheet(
+        book,
+        XLSX.utils.aoa_to_sheet([["Conta", "Saldo"], [1, 1250.75], [42, 1000.5]]),
+        "Balancete",
+      );
+      return XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    };
+    const row3 = { trecho: "Balancete!3", page: null, texto: "Conta (A): 42 · Saldo (B): 1000.5", chunkId: "Balancete!3" };
+
+    it("opens the cited sheet with the cited row marked, says which row it is, and keeps the row's text", () => {
+      const { container } = renderSheet({ arquivoNome: "Balancete 2025.xlsx", fileData: xlsx(), fonte: row3 });
+
+      expect(screen.queryByTestId("pdf-canvas")).not.toBeInTheDocument();
+      const marked = container.ownerDocument.querySelector('tr[aria-current="true"]');
+      expect(marked).toHaveAttribute("data-row", "3");
+      expect(screen.getByText("Linha 3 · Balancete")).toBeInTheDocument();
+      expect(screen.getByText(/Conta \(A\): 42 · Saldo \(B\): 1000\.5/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /próxima/i })).not.toBeInTheDocument();
+    });
+
+    it("shows only the row's text when the file could not be downloaded", () => {
+      renderSheet({ arquivoNome: "Balancete 2025.xlsx", fileData: null, fonte: row3 });
+
+      expect(screen.getByText(/visualização do arquivo não está disponível/i)).toBeInTheDocument();
+      expect(screen.getByText(/Conta \(A\): 42 · Saldo \(B\): 1000\.5/)).toBeInTheDocument();
+      expect(screen.queryByText(/Linha 3/)).not.toBeInTheDocument();
+    });
   });
 });
