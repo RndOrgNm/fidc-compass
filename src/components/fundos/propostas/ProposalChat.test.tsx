@@ -151,6 +151,26 @@ describe("ProposalChat", () => {
     expect(await screen.findByText("without chat")).toBeInTheDocument();
   });
 
+  it("gives the room back to the layout when an open chat leaves the screen, as on going to another page", async () => {
+    function Layout() {
+      return <span>{useChatPanelOpen() ? "with chat" : "without chat"}</span>;
+    }
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <>
+        <Layout />
+        <ProposalChat proposal={{ obrigacaoId: "ob-1" }} />
+      </>,
+    );
+    await user.click(await screen.findByRole("button", ICON));
+    expect(await screen.findByText("with chat")).toBeInTheDocument();
+
+    // The page changes: the layout stays, the proposal and its chat are gone.
+    rerender(<Layout />);
+
+    expect(await screen.findByText("without chat")).toBeInTheDocument();
+  });
+
   it("keeps one chat open: opening another proposal's chat closes the first", async () => {
     const user = userEvent.setup();
     render(

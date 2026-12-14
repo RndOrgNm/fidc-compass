@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 /**
  * Which proposal's chat panel is open: one at a time. The panels do not block the page (so the rest
@@ -22,13 +22,23 @@ function setActive(key: string | null) {
   listeners.forEach((listener) => listener());
 }
 
-/** Whether the chat of `key` is open, and how to open or close it; opening it closes any other. */
+/**
+ * Whether the chat of `key` is open, and how to open or close it; opening it closes any other. A chat
+ * that leaves the screen open (the page changes, its proposal is decided, its group is folded) is
+ * closed with it: the state is global, and the layout would keep making room for a panel that is gone.
+ */
 export function useActiveChat(key: string): [boolean, (open: boolean) => void] {
   const current = useSyncExternalStore(subscribe, () => active);
   const setOpen = useCallback(
     (open: boolean) => {
       if (open) setActive(key);
       else if (active === key) setActive(null);
+    },
+    [key],
+  );
+  useEffect(
+    () => () => {
+      if (active === key) setActive(null);
     },
     [key],
   );
