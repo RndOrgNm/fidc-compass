@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, FileText, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -56,8 +56,14 @@ export function PropostaPdfViewerSheet({
     if (open) setCurrentPage(startPage);
   }, [open, startPage]);
 
-  const hasFile = fileData != null;
+  // A spreadsheet that downloads but does not open (damaged, protected by a password) is treated as no
+  // file: the panel falls back to the cited text. What is kept is which file failed, so another file is
+  // given its chance.
+  const [unreadableFile, setUnreadableFile] = useState<ArrayBuffer | null>(null);
+  const markUnreadable = useCallback(() => setUnreadableFile(fileData), [fileData]);
+
   const spreadsheet = isSpreadsheet(arquivoNome);
+  const hasFile = fileData != null && !(spreadsheet && unreadableFile === fileData);
   const cited = spreadsheetRowOf(fonte?.chunkId);
   const paged = hasFile && !spreadsheet;
 
@@ -93,6 +99,7 @@ export function PropostaPdfViewerSheet({
               sheetName={cited?.sheet}
               highlightRow={cited?.row}
               headings
+              onError={markUnreadable}
               className="h-full w-full"
             />
           ) : hasFile ? (

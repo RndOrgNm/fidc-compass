@@ -12,6 +12,8 @@ interface XlsxViewerTableProps {
   /** Excel's row numbers and column letters along the edges, so a cited row and cell can be found by eye. */
   headings?: boolean;
   onSheetNames?: (names: string[]) => void;
+  /** Called when the file cannot be opened (damaged, protected by a password), so the caller can fall back. */
+  onError?: (message: string) => void;
   className?: string;
 }
 
@@ -22,6 +24,7 @@ export function XlsxViewerTable({
   highlightRow,
   headings = false,
   onSheetNames,
+  onError,
   className = "",
 }: XlsxViewerTableProps) {
   const highlighted = useRef<HTMLTableRowElement | null>(null);
@@ -41,11 +44,13 @@ export function XlsxViewerTable({
       setWorkbook(wb);
       onSheetNames?.(wb.SheetNames);
     } catch (err) {
-      setError((err as Error)?.message || "Erro ao carregar planilha");
+      const message = (err as Error)?.message || "Erro ao carregar planilha";
+      setError(message);
+      onError?.(message);
     } finally {
       setLoading(false);
     }
-  }, [fileData, onSheetNames]);
+  }, [fileData, onSheetNames, onError]);
 
   const { grid, merges, origin } = useMemo(() => {
     const empty = { grid: [] as string[][], merges: [], origin: { r: 0, c: 0 } };

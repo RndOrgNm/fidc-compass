@@ -161,6 +161,16 @@ describe("PropostaPdfViewerSheet", () => {
       expect(screen.queryByRole("button", { name: /próxima/i })).not.toBeInTheDocument();
     });
 
+    it("falls back to the row's text when the file downloads but does not open", async () => {
+      // A real spreadsheet cut short, as by a download that broke off.
+      const truncated = xlsx().slice(0, 200);
+      renderSheet({ arquivoNome: "Balancete 2025.xlsx", fileData: truncated, fonte: row3 });
+
+      expect(await screen.findByText(/visualização do arquivo não está disponível/i)).toBeInTheDocument();
+      expect(screen.getByText(/Conta \(A\): 42 · Saldo \(B\): 1000\.5/)).toBeInTheDocument();
+      expect(screen.queryByText(/Linha 3/)).not.toBeInTheDocument();
+    });
+
     it("shows only the row's text when the file could not be downloaded", () => {
       renderSheet({ arquivoNome: "Balancete 2025.xlsx", fileData: null, fonte: row3 });
 
