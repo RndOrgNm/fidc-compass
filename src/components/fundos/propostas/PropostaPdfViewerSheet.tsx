@@ -18,10 +18,9 @@ import type { PropostaFonte } from "@/types/propostas";
  * (`Balancete!14`), scrolled to the cited row and marked, with Excel's row numbers and
  * column letters; the footer says which row it is.
  *
- * The cited excerpt (`fonte.texto`) is shown when there is no file to draw (Word can't be
- * drawn, and a proposal may have no file): then it is all the sheet has. With a PDF it is
- * not repeated, since the page opens where the source is; with a spreadsheet it is, since
- * it names each cell of the row by its column's header.
+ * The cited excerpt (`fonte.texto`) is shown only when there is no file to draw (Word can't
+ * be drawn, and a proposal may have no file): then it is all the sheet has. With a PDF or a
+ * spreadsheet it is not repeated, since the file opens where the source is.
  *
  * Whoever opens the Sheet is responsible for supplying the file bytes
  * (`fileData`) and whether they are still `loading` — this component doesn't
@@ -111,9 +110,9 @@ export function PropostaPdfViewerSheet({
           )}
         </div>
 
-        {/* A PDF opens where the source is, so its excerpt is only shown when there is no file to
-            draw. A spreadsheet's excerpt is its row with each cell named, kept under the sheet. */}
-        {fonte && (!hasFile || spreadsheet) && !loading && (
+        {/* The file opens where the source is, so the excerpt is only shown when there is no
+            file to draw: then it is all the panel has. */}
+        {fonte && !hasFile && !loading && (
           <div className="max-h-[40%] flex-shrink-0 overflow-y-auto border-t bg-muted/30 px-6 py-3 text-[12.5px] text-muted-foreground">
             <span className="font-medium text-foreground">{fonte.trecho}:</span> “{fonte.texto}”
           </div>

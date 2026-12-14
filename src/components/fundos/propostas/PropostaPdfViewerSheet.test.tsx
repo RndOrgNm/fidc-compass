@@ -150,14 +150,14 @@ describe("PropostaPdfViewerSheet", () => {
     };
     const row3 = { trecho: "Balancete!3", page: null, texto: "Conta (A): 42 · Saldo (B): 1000.5", chunkId: "Balancete!3" };
 
-    it("opens the cited sheet with the cited row marked, says which row it is, and keeps the row's text", () => {
+    it("opens the cited sheet with the cited row marked and says which row it is, without repeating its text", () => {
       const { container } = renderSheet({ arquivoNome: "Balancete 2025.xlsx", fileData: xlsx(), fonte: row3 });
 
       expect(screen.queryByTestId("pdf-canvas")).not.toBeInTheDocument();
       const marked = container.ownerDocument.querySelector('tr[aria-current="true"]');
       expect(marked).toHaveAttribute("data-row", "3");
       expect(screen.getByText("Linha 3 · Balancete")).toBeInTheDocument();
-      expect(screen.getByText(/Conta \(A\): 42 · Saldo \(B\): 1000\.5/)).toBeInTheDocument();
+      expect(screen.queryByText(/Conta \(A\): 42 · Saldo \(B\): 1000\.5/)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /próxima/i })).not.toBeInTheDocument();
     });
 
