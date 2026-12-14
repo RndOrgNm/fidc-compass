@@ -356,4 +356,70 @@ describe("PropostasContent", () => {
     expect(screen.getByText(/CNPJ 41\.208\.553\/0001-10/)).toBeInTheDocument();
     expect(screen.getByText(/visualização do arquivo não está disponível/i)).toBeInTheDocument();
   });
+
+  describe("with many proposals", () => {
+    const prazo = (id: string, topico: string, arquivo: string, propostoEm: string): PropostaPrazo => ({
+      id,
+      arquivo: { nome: arquivo, paginas: 1 },
+      propostoEm,
+      sugestao: { topico, categoria: "OPERACIONAL" },
+      raciocinio: `Raciocínio de ${topico}.`,
+      fontes: [],
+    });
+    const prazos = [
+      prazo("p-old", "Assembleia anual", "Acordo_de_Socios.pdf", "2026-12-01T10:00:00Z"),
+      prazo("p-new", "Balancete mensal", "Balancete_2025.xlsx", "2026-12-14T15:28:00Z"),
+      prazo("p-mid", "Prestação de contas", "Acordo_de_Socios.pdf", "2026-12-10T09:00:00Z"),
+    ];
+
+    it("groups them by source file, the newest file first and open, the others closed", () => {
+      render(<PropostasContent documentoProposals={[]} prazoProposals={prazos} />);
+
+      const headers = screen.getAllByRole("button", { name: /propostas?\s·/i });
+      expect(headers.map((h) => h.textContent)).toEqual([
+        expect.stringMatching(/Balancete_2025\.xlsx.*1 proposta\b/),
+        expect.stringMatching(/Acordo_de_Socios\.pdf.*2 propostas/),
+      ]);
+      expect(screen.getByText("Balancete mensal")).toBeInTheDocument();
+      expect(screen.queryByText("Assembleia anual")).not.toBeInTheDocument();
+    });
+
+    it("opens a closed group, its newest proposal first", async () => {
+      const user = userEvent.setup();
+      render(<PropostasContent documentoProposals={[]} prazoProposals={prazos} />);
+
+      await user.click(screen.getByRole("button", { name: /Acordo_de_Socios\.pdf/ }));
+
+      const mid = screen.getByText("Prestação de contas");
+      const old = screen.getByText("Assembleia anual");
+      expect(mid.compareDocumentPosition(old) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("keeps the pending count of the tab whatever is open", () => {
+      render(<PropostasContent documentoProposals={[]} prazoProposals={prazos} />);
+
+      expect(screen.getByRole("tab", { name: /prazos\s*3/i })).toBeInTheDocument();
+    });
+
+    it("folds a long reasoning to its first lines, with ver mais, and shows when it was proposed", async () => {
+      const user = userEvent.setup();
+      const long = { ...prazos[1], raciocinio: `${"O balancete traz os saldos de cada conta. ".repeat(8)}Fim.` };
+      render(<PropostasContent documentoProposals={[]} prazoProposals={[long]} />);
+
+      expect(screen.getByText(/proposta em \d{2}\/12\/2026 \d{2}:\d{2}/)).toBeInTheDocument();
+      const text = screen.getByText(/O balancete traz os saldos/);
+      expect(text.closest("p")).toHaveClass("line-clamp-2");
+
+      await user.click(screen.getByRole("button", { name: "ver mais" }));
+
+      expect(text.closest("p")).not.toHaveClass("line-clamp-2");
+      expect(screen.getByRole("button", { name: "ver menos" })).toBeInTheDocument();
+    });
+
+    it("does not fold a short reasoning", () => {
+      render(<PropostasContent documentoProposals={[]} prazoProposals={[prazos[1]]} />);
+
+      expect(screen.queryByRole("button", { name: "ver mais" })).not.toBeInTheDocument();
+    });
+  });
 });

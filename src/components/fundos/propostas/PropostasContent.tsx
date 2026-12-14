@@ -6,6 +6,8 @@ import { PrazoItem } from "@/components/fundos/PrazosContent";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PropostaReason } from "@/components/fundos/propostas/PropostaReason";
+import { ProposalFileGroup } from "@/components/fundos/propostas/ProposalFileGroup";
+import { groupByFile } from "@/lib/propostaGroups";
 import { ProposalChat } from "@/components/fundos/propostas/ProposalChat";
 import { PropostaPdfViewerSheet } from "@/components/fundos/propostas/PropostaPdfViewerSheet";
 import { PropostaDocumentoEditDialog } from "@/components/fundos/propostas/PropostaDocumentoEditDialog";
@@ -105,6 +107,17 @@ export function PropostasContent({
     ? documentoProposals.filter((p) => !decisions[p.proposta.id])
     : documentoProposals;
   const visiblePrazos = persisted ? prazoProposals.filter((p) => !decisions[p.id]) : prazoProposals;
+  // Newest first, grouped by the file each came from: the last proposal is at the top, not at the end.
+  const documentoGroups = groupByFile(
+    visibleDocumentos,
+    (p) => ({ nome: p.proposta.arquivo.nome, onedriveUrl: p.proposta.onedriveUrl }),
+    (p) => p.proposta.propostoEm,
+  );
+  const prazoGroups = groupByFile(
+    visiblePrazos,
+    (p) => ({ nome: p.arquivo.nome, onedriveUrl: p.onedriveUrl }),
+    (p) => p.propostoEm,
+  );
   const pendingDocumentos = documentoProposals.filter((p) => !decisions[p.proposta.id]).length;
   const pendingPrazos = prazoProposals.filter((p) => !decisions[p.id]).length;
 
@@ -190,51 +203,62 @@ export function PropostasContent({
                 Nenhuma proposta de ativos no momento.
               </p>
             ) : (
-              <div className="flex flex-col gap-5">
-                {visibleDocumentos.map(({ doc, proposta, contextName }) => {
-                  const decision = decisions[proposta.id] ?? null;
-                  return (
-                    <div key={proposta.id}>
-                      {!decision && (
-                        <PropostaReason
-                          raciocinio={proposta.raciocinio}
-                          fontes={proposta.fontes}
-                          onOpenSource={(fonte) =>
-                            openSource(proposta.arquivo.nome, fonte, doc.download_url, doc.onedrive_url)
-                          }
-                          chat={
-                            <ProposalChat
-                              proposal={{ documentoId: proposta.documentoId }}
-                              file={{ nome: proposta.arquivo.nome, url: doc.download_url, onedriveUrl: doc.onedrive_url }}
+              <div className="flex flex-col gap-3">
+                {documentoGroups.map((group, index) => (
+                  <ProposalFileGroup
+                    key={group.key}
+                    arquivo={group.arquivo}
+                    count={group.items.length}
+                    latest={group.latest}
+                    defaultOpen={index === 0}
+                  >
+                    {group.items.map(({ doc, proposta, contextName }) => {
+                      const decision = decisions[proposta.id] ?? null;
+                      return (
+                        <div key={proposta.id}>
+                          {!decision && (
+                            <PropostaReason
+                              raciocinio={proposta.raciocinio}
+                              fontes={proposta.fontes}
+                              propostoEm={proposta.propostoEm}
+                              onOpenSource={(fonte) =>
+                                openSource(proposta.arquivo.nome, fonte, doc.download_url, doc.onedrive_url)
+                              }
+                              chat={
+                                <ProposalChat
+                                  proposal={{ documentoId: proposta.documentoId }}
+                                  file={{ nome: proposta.arquivo.nome, url: doc.download_url, onedriveUrl: doc.onedrive_url }}
+                                />
+                              }
                             />
-                          }
-                        />
-                      )}
-                      <div className="rounded-lg border border-l-[3px] border-border border-l-primary bg-card/50 px-5 py-4">
-                        <div className="mb-3 text-sm font-semibold text-foreground">{contextName}</div>
-                        <DocumentTable
-                          docs={[doc]}
-                          contextName={contextName}
-                          orderBy={undefined}
-                          orderDir="asc"
-                          onSortChange={() => {}}
-                          onView={() => {}}
-                          onEdit={() => {}}
-                          onDelete={() => {}}
-                          onCreatePrazo={() => {}}
-                          onVerPrazo={() => {}}
-                          emptyMessage=""
-                          proposal={{
-                            proposta,
-                            decision,
-                            ...actionsFor("documento", proposta.id),
-                            onEdit: onChanged ? () => setEditingDoc({ doc, proposta, contextName }) : undefined,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                          )}
+                          <div className="rounded-lg border border-l-[3px] border-border border-l-primary bg-card/50 px-5 py-4">
+                            <div className="mb-3 text-sm font-semibold text-foreground">{contextName}</div>
+                            <DocumentTable
+                              docs={[doc]}
+                              contextName={contextName}
+                              orderBy={undefined}
+                              orderDir="asc"
+                              onSortChange={() => {}}
+                              onView={() => {}}
+                              onEdit={() => {}}
+                              onDelete={() => {}}
+                              onCreatePrazo={() => {}}
+                              onVerPrazo={() => {}}
+                              emptyMessage=""
+                              proposal={{
+                                proposta,
+                                decision,
+                                ...actionsFor("documento", proposta.id),
+                                onEdit: onChanged ? () => setEditingDoc({ doc, proposta, contextName }) : undefined,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </ProposalFileGroup>
+                ))}
               </div>
             )}
           </TabsContent>
@@ -246,36 +270,47 @@ export function PropostasContent({
               </p>
             ) : (
               <div className="flex flex-col gap-3">
-                {visiblePrazos.map((proposta) => {
-                  const decision = decisions[proposta.id] ?? null;
-                  return (
-                    <div key={proposta.id}>
-                      {!decision && (
-                        <PropostaReason
-                          raciocinio={proposta.raciocinio}
-                          fontes={proposta.fontes}
-                          onOpenSource={(fonte) =>
-                            openSource(proposta.arquivo.nome, fonte, proposta.fileUrl, proposta.onedriveUrl)
-                          }
-                          chat={
-                            <ProposalChat
-                              proposal={{ obrigacaoId: proposta.id }}
-                              file={{ nome: proposta.arquivo.nome, url: proposta.fileUrl, onedriveUrl: proposta.onedriveUrl }}
+                {prazoGroups.map((group, index) => (
+                  <ProposalFileGroup
+                    key={group.key}
+                    arquivo={group.arquivo}
+                    count={group.items.length}
+                    latest={group.latest}
+                    defaultOpen={index === 0}
+                  >
+                    {group.items.map((proposta) => {
+                      const decision = decisions[proposta.id] ?? null;
+                      return (
+                        <div key={proposta.id}>
+                          {!decision && (
+                            <PropostaReason
+                              raciocinio={proposta.raciocinio}
+                              fontes={proposta.fontes}
+                              propostoEm={proposta.propostoEm}
+                              onOpenSource={(fonte) =>
+                                openSource(proposta.arquivo.nome, fonte, proposta.fileUrl, proposta.onedriveUrl)
+                              }
+                              chat={
+                                <ProposalChat
+                                  proposal={{ obrigacaoId: proposta.id }}
+                                  file={{ nome: proposta.arquivo.nome, url: proposta.fileUrl, onedriveUrl: proposta.onedriveUrl }}
+                                />
+                              }
                             />
-                          }
-                        />
-                      )}
-                      <PrazoItem
-                        proposal={{
-                          proposta,
-                          decision,
-                          ...actionsFor("obrigacao", proposta.id),
-                          onEdit: onChanged && proposta.obrigacao ? () => setEditingPrazo(proposta) : undefined,
-                        }}
-                      />
-                    </div>
-                  );
-                })}
+                          )}
+                          <PrazoItem
+                            proposal={{
+                              proposta,
+                              decision,
+                              ...actionsFor("obrigacao", proposta.id),
+                              onEdit: onChanged && proposta.obrigacao ? () => setEditingPrazo(proposta) : undefined,
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </ProposalFileGroup>
+                ))}
               </div>
             )}
           </TabsContent>

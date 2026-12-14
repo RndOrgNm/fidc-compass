@@ -46,6 +46,8 @@ export function documentoProposals(res: FundoDocumentosResponse): DocumentoPropo
           id: doc.id,
           documentoId: doc.id,
           arquivo: { nome: doc.arquivo_nome ?? "arquivo", paginas: 0 },
+          propostoEm: doc.proposto_em ?? doc.criado_em,
+          onedriveUrl: doc.onedrive_url ?? null,
           periodoReferencia: doc.periodo_referencia ?? undefined,
           confianca: doc.confianca ?? "media",
           raciocinio: doc.raciocinio ?? "",
@@ -61,6 +63,7 @@ export function prazoProposals(obrigacoes: ObrigacaoResponse[]): PropostaPrazo[]
     .map((o) => ({
       id: o.id,
       arquivo: { nome: o.arquivo_origem_nome ?? "documento de origem", paginas: 0 },
+      propostoEm: o.proposto_em ?? o.criado_em,
       fileUrl: o.download_url ?? null,
       onedriveUrl: o.onedrive_url ?? null,
       obrigacao: o,

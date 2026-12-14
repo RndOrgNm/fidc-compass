@@ -38,6 +38,10 @@ export interface PropostaDocumento {
   /** id of the `DocumentoResponse` (real table row) this proposal would complete. */
   documentoId: string;
   arquivo: PropostaArquivo;
+  /** When the agent proposed it (ISO), for the newest-first order of the tab. */
+  propostoEm?: string;
+  /** Link to the source file in the OneDrive: with the file name, what tells two source files apart. */
+  onedriveUrl?: string | null;
   /** Reference period the proposal would assign to the document. */
   periodoReferencia?: string;
   confianca: "alta" | "media" | "baixa";
@@ -54,6 +58,8 @@ export interface PropostaDocumento {
 export interface PropostaPrazo {
   id: string;
   arquivo: PropostaArquivo;
+  /** When the agent proposed it (ISO), for the newest-first order of the tab. */
+  propostoEm?: string;
   /** Where the source file can be downloaded from, when the agent proposed it with one. */
   fileUrl?: string | null;
   /** Link to the source file in the OneDrive. */
