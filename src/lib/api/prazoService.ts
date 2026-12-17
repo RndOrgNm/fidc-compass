@@ -15,7 +15,8 @@ export type PrazoStatus =
   | "PENDENTE"
   | "ATRASADO"
   | "AGUARDANDO_GATILHO"
-  | "CONCLUIDO";
+  | "CONCLUIDO"
+  | "NAO_CUMPRIDA";
 
 // ── Owner (exclusive arc: um fundo OU a Gestora, nunca os dois) ────────────────
 
@@ -82,6 +83,9 @@ export interface InstanciaResponse {
   status: PrazoStatus;
   concluido_por: string | null;
   concluido_em: string | null;
+  /** Marked as not fulfilled: closed like a concluded one (no more alerts), kept apart from it. */
+  nao_cumprida_por?: string | null;
+  nao_cumprida_em?: string | null;
   observacao?: string | null;
   responsaveis: ResponsavelInfo[];
   responsavel_id?: string | null;
@@ -91,6 +95,33 @@ export interface InstanciaResponse {
 
 export interface InstanciaListResponse {
   items: InstanciaResponse[];
+  total: number;
+}
+
+/** A note of one of an obligation's instances, with that instance's cycle. */
+export interface NotaHistoricoResponse {
+  id: string;
+  instancia_id: string;
+  ciclo: string;
+  content: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface NotaHistoricoListResponse {
+  items: NotaHistoricoResponse[];
+  total: number;
+}
+
+export interface InstanciaRelatorioResponse extends InstanciaResponse {
+  notas: NotaHistoricoResponse[];
+}
+
+export interface RelatorioPrazosResponse {
+  de: string;
+  ate: string;
+  items: InstanciaRelatorioResponse[];
   total: number;
 }
 
@@ -279,6 +310,17 @@ export async function concluirInstancia(
   return handleResponse<InstanciaResponse>(response);
 }
 
+export async function marcarNaoCumprida(
+  instanciaId: string,
+  usuarioId: string
+): Promise<InstanciaResponse> {
+  const response = await fetch(
+    `${FUNDS_API_BASE_URL}/prazos/instancias/${instanciaId}/nao-cumprida`,
+    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ usuario_id: usuarioId }) }
+  );
+  return handleResponse<InstanciaResponse>(response);
+}
+
 export async function reabrirInstancia(
   instanciaId: string
 ): Promise<InstanciaResponse> {
@@ -298,6 +340,27 @@ export async function registrarGatilho(
     { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ data_evento: dataEvento }) }
   );
   return handleResponse<InstanciaResponse>(response);
+}
+
+// ── Histórico de notas e relatório ────────────────────────────────────────────
+
+/** The notes of every cycle of an obligation, newest first. */
+export async function listNotasObrigacao(obrigacaoId: string): Promise<NotaHistoricoListResponse> {
+  const url = `${FUNDS_API_BASE_URL}/prazos/obrigacoes/${obrigacaoId}/notas`;
+  return handleResponse<NotaHistoricoListResponse>(await fetch(url));
+}
+
+/** The owner's instances from cycle `de` to cycle `ate` ("YYYY-MM", inclusive), with notes. */
+export async function getRelatorio(
+  owner: PrazoOwner,
+  de: string,
+  ate: string
+): Promise<RelatorioPrazosResponse> {
+  const params = ownerParams(owner);
+  params.set("de", de);
+  params.set("ate", ate);
+  const url = `${FUNDS_API_BASE_URL}/prazos/relatorio?${params.toString()}`;
+  return handleResponse<RelatorioPrazosResponse>(await fetch(url));
 }
 
 // ── Alertas ───────────────────────────────────────────────────────────────────

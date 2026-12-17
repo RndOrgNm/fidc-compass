@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bell,
   HelpCircle,
+  XCircle,
 } from "lucide-react";
 import type {
   Categoria,
@@ -19,7 +20,13 @@ export type DisplayStatus =
   | "ALERTA"
   | "ATRASADO"
   | "AGUARDANDO_GATILHO"
-  | "CONCLUIDO";
+  | "CONCLUIDO"
+  | "NAO_CUMPRIDA";
+
+/** Closed instances: concluded, or marked as not fulfilled. Neither alerts any more. */
+export function isEncerrada(status: PrazoStatus): boolean {
+  return status === "CONCLUIDO" || status === "NAO_CUMPRIDA";
+}
 
 export const CAT_META: Record<Categoria, { label: string; color: string }> = {
   REGULATORIO: { label: "Regulatório", color: "#E0A23C" },
@@ -68,6 +75,13 @@ export const STATUS_META: Record<
     label: "Concluído",
     icon: <CheckCheck className="h-3 w-3" />,
     cls: "bg-accent text-muted-foreground",
+  },
+  NAO_CUMPRIDA: {
+    label: "Não cumprida",
+    icon: <XCircle className="h-3 w-3" />,
+    // A faded red with no fill: a bad outcome, but closed — nothing left to act on, unlike
+    // the solid red of an overdue ("Pendente") instance.
+    cls: "border border-destructive/30 text-destructive/70",
   },
 };
 
@@ -118,6 +132,7 @@ export function displayStatus(inst: InstanciaResponse): DisplayStatus {
 
 export function daysTxt(status: PrazoStatus, iso: string | null): string {
   if (status === "CONCLUIDO") return "Concluído";
+  if (status === "NAO_CUMPRIDA") return "Não cumprida";
   if (status === "AGUARDANDO_GATILHO") return "Sem data";
   if (!iso) return "—";
   const dias = daysFromTodayISO(iso);

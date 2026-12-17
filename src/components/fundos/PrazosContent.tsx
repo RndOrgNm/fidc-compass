@@ -20,6 +20,7 @@ import {
   X,
   Undo2,
   SquarePen,
+  XCircle,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -55,9 +56,11 @@ import {
   listInstancias,
   listObrigacoes,
   concluirInstancia,
+  marcarNaoCumprida,
   reabrirInstancia,
   registrarGatilho,
   deleteObrigacao,
+  getRelatorio,
   type Categoria,
   type InstanciaResponse,
   type ObrigacaoResponse,
@@ -73,12 +76,16 @@ import {
   daysFromTodayISO,
   daysTxt,
   displayStatus,
+  isEncerrada,
 } from "./prazos/prazoMeta";
 import {
   ObrigacaoFormDialog,
   type ObrigacaoFormInitial,
 } from "./prazos/ObrigacaoFormDialog";
-import { exportPrazosPdf, exportPrazosExcel } from "./prazos/prazoExport";
+import { exportPrazosPdf, exportRelatorioExcel } from "./prazos/prazoExport";
+import { NotasHistorico } from "./prazos/NotasHistorico";
+import { RelatorioDialog } from "./prazos/RelatorioDialog";
+import { useTeamMembers } from "@/hooks/useTeamMembers";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { initials } from "./prazos/ResponsavelSelect";
 import { PropostaRejectForm } from "@/components/fundos/propostas/PropostaRejectForm";
@@ -118,7 +125,7 @@ function MiniCalendar({
     if (!i.data_vencimento) return;
     const [y, m, d] = i.data_vencimento.split("-").map(Number);
     if (m === month + 1 && y === year) {
-      (byDay[d] = byDay[d] || []).push({ color: CAT_META[i.categoria].color, done: i.status === "CONCLUIDO" });
+      (byDay[d] = byDay[d] || []).push({ color: CAT_META[i.categoria].color, done: isEncerrada(i.status) });
     }
   });
 
@@ -239,6 +246,7 @@ export interface PrazoItemProposalProps {
 type PrazoItemBaseProps = {
   inst: InstanciaResponse;
   onConcluir: (i: InstanciaResponse) => void;
+  onNaoCumprida: (i: InstanciaResponse) => void;
   onReabrir: (i: InstanciaResponse) => void;
   onEditar: (i: InstanciaResponse) => void;
   onExcluir: (i: InstanciaResponse) => void;
@@ -260,7 +268,7 @@ export function PrazoItem(props: PrazoItemProps) {
   return <RealPrazoItem {...props} />;
 }
 
-function RealPrazoItem({ inst, onConcluir, onReabrir, onEditar, onExcluir, onGatilho, busy }: PrazoItemBaseProps) {
+function RealPrazoItem({ inst, onConcluir, onNaoCumprida, onReabrir, onEditar, onExcluir, onGatilho, busy }: PrazoItemBaseProps) {
   const cat = CAT_META[inst.categoria];
   const st = STATUS_META[displayStatus(inst)];
   const [eventoDate, setEventoDate] = useState(inst.data_evento_gatilho ?? "");
@@ -269,8 +277,10 @@ function RealPrazoItem({ inst, onConcluir, onReabrir, onEditar, onExcluir, onGat
   const venc = inst.data_vencimento;
   const dd = venc ? Number(venc.split("-")[2]) : null;
   const mm = venc ? Number(venc.split("-")[1]) : null;
-  const isConcluido = inst.status === "CONCLUIDO";
+  const isFechada = isEncerrada(inst.status);
   const isAguardando = inst.status === "AGUARDANDO_GATILHO";
+  // A payment that never came: only a deadline that has a date can go unfulfilled.
+  const podeNaoCumprir = inst.status === "PENDENTE" || inst.status === "ATRASADO";
 
   return (
     <div
@@ -364,7 +374,7 @@ function RealPrazoItem({ inst, onConcluir, onReabrir, onEditar, onExcluir, onGat
           {daysTxt(inst.status, inst.data_vencimento)}
         </span>
         <div className="mt-0.5 flex items-center gap-1">
-          {isConcluido ? (
+          {isFechada ? (
             <Button
               size="sm"
               variant="ghost"
@@ -375,15 +385,28 @@ function RealPrazoItem({ inst, onConcluir, onReabrir, onEditar, onExcluir, onGat
               <RotateCcw className="h-3.5 w-3.5" /> Reabrir
             </Button>
           ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 gap-1 px-2 text-[11px]"
-              disabled={busy}
-              onClick={() => onConcluir(inst)}
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 gap-1 px-2 text-[11px]"
+                disabled={busy}
+                onClick={() => onConcluir(inst)}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
+              </Button>
+              {podeNaoCumprir && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1 px-2 text-[11px] text-muted-foreground"
+                  disabled={busy}
+                  onClick={() => onNaoCumprida(inst)}
+                >
+                  <XCircle className="h-3.5 w-3.5" /> Não cumprida
+                </Button>
+              )}
+            </>
           )}
           <Button
             size="icon"
@@ -428,6 +451,7 @@ function RealPrazoItem({ inst, onConcluir, onReabrir, onEditar, onExcluir, onGat
             entityId={inst.id}
             enabled={notesOpen}
           />
+          <NotasHistorico obrigacaoId={inst.obrigacao_id} instanciaId={inst.id} enabled={notesOpen} />
         </DialogContent>
       </Dialog>
     </div>
@@ -570,10 +594,15 @@ export interface PrazosContentProps {
 
 export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateHint }: PrazosContentProps) {
   const { user } = useUser();
+  const { members } = useTeamMembers();
   const queryClient = useQueryClient();
 
   const [filter, setFilter] = useState<Categoria | "todos">("todos");
-  const [statusFilter, setStatusFilter] = useState<"todos" | "PENDENTE" | "ATRASADO" | "CONCLUIDO">("todos");
+  const [statusFilter, setStatusFilter] = useState<
+    "todos" | "PENDENTE" | "ATRASADO" | "CONCLUIDO" | "NAO_CUMPRIDA"
+  >("todos");
+  const [relatorioOpen, setRelatorioOpen] = useState(false);
+  const [exportando, setExportando] = useState(false);
   const today = new Date();
   const [calYear, setCalYear] = useState(today.getFullYear());
   const [calMonth, setCalMonth] = useState(today.getMonth());
@@ -688,11 +717,21 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
     onError: (e: Error) => toast({ title: "Erro ao concluir", description: e.message, variant: "destructive" }),
   });
 
+  const naoCumpridaMut = useMutation({
+    mutationFn: (i: InstanciaResponse) =>
+      marcarNaoCumprida(i.id, user?.id ?? "anon"),
+    onSuccess: () => {
+      invalidate();
+      toast({ title: "Prazo não cumprido", description: "A obrigação saiu dos alertas sem ser dada como cumprida." });
+    },
+    onError: (e: Error) => toast({ title: "Erro ao marcar como não cumprida", description: e.message, variant: "destructive" }),
+  });
+
   const reabrirMut = useMutation({
     mutationFn: (i: InstanciaResponse) => reabrirInstancia(i.id),
     onSuccess: () => {
       invalidate();
-      toast({ title: "Prazo reaberto", description: "A conclusão foi desfeita." });
+      toast({ title: "Prazo reaberto", description: "O prazo voltou a ficar em aberto." });
     },
     onError: (e: Error) => toast({ title: "Erro ao reabrir", description: e.message, variant: "destructive" }),
   });
@@ -717,6 +756,7 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
 
   const busy =
     concluirMut.isPending ||
+    naoCumpridaMut.isPending ||
     reabrirMut.isPending ||
     gatilhoMut.isPending ||
     deleteMut.isPending;
@@ -737,9 +777,11 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
   const toggleStatusFilter = (s: typeof statusFilter) =>
     setStatusFilter((prev) => (prev === s ? "todos" : s));
 
-  const filtered = allUpcoming
-    .filter((i) => filter === "todos" || i.categoria === filter)
-    .filter((i) => statusFilter === "todos" || i.status === statusFilter);
+  // The same filters apply to the period report, so the spreadsheet matches what is on screen.
+  const passaFiltros = (i: InstanciaResponse) =>
+    (filter === "todos" || i.categoria === filter) &&
+    (statusFilter === "todos" || i.status === statusFilter);
+  const filtered = allUpcoming.filter(passaFiltros);
 
   const groups = useMemo(() => {
     const dias = (i: InstanciaResponse) =>
@@ -751,6 +793,7 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
       { id: "mes", label: "Próximos 30 dias", items: filtered.filter((i) => i.status === "PENDENTE" && dias(i) > 7 && dias(i) <= 30) },
       { id: "depois", label: "Mais adiante", items: filtered.filter((i) => i.status === "PENDENTE" && dias(i) > 30) },
       { id: "feito", label: "Concluídos recentemente", items: filtered.filter((i) => i.status === "CONCLUIDO") },
+      { id: "nao-cumprida", label: "Não cumpridos", items: filtered.filter((i) => i.status === "NAO_CUMPRIDA") },
     ].filter((g) => g.items.length > 0);
   }, [filtered]);
 
@@ -758,6 +801,7 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
   const pendentes = allUpcoming.filter((i) => i.status === "PENDENTE").length;
   const atrasados = instancias.filter((i) => i.status === "ATRASADO").length;
   const concluidos = instancias.filter((i) => i.status === "CONCLUIDO").length;
+  const naoCumpridos = instancias.filter((i) => i.status === "NAO_CUMPRIDA").length;
   const proxCandidates = allUpcoming.filter(
     (i) => i.status === "PENDENTE" && i.data_vencimento && daysFromTodayISO(i.data_vencimento) >= 0
   );
@@ -830,10 +874,26 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
     exportPrazosPdf(filtered, `prazos_${safeName}_${ciclo}`, ownerName || "Fundo", ciclo).catch((e) =>
       toast({ title: "Erro ao exportar PDF", description: String(e), variant: "destructive" })
     );
-  const doExportExcel = () =>
-    exportPrazosExcel(filtered, `prazos_${safeName}_${ciclo}`).catch((e) =>
-      toast({ title: "Erro ao exportar Excel", description: String(e), variant: "destructive" })
-    );
+  // Who concluded or marked an instance is stored as the Clerk id: shown by name when the
+  // person is in the organization, by the id otherwise.
+  const nomeDoUsuario = (id: string) => members.find((m) => m.id === id)?.nome ?? id;
+  const doExportExcel = async (de: string, ate: string) => {
+    setExportando(true);
+    try {
+      const relatorio = await getRelatorio(owner as PrazoOwner, de, ate);
+      const periodo = de === ate ? de : `${de}_a_${ate}`;
+      await exportRelatorioExcel(
+        relatorio.items.filter(passaFiltros),
+        nomeDoUsuario,
+        `prazos_${safeName}_${periodo}`
+      );
+      setRelatorioOpen(false);
+    } catch (e) {
+      toast({ title: "Erro ao exportar Excel", description: String(e), variant: "destructive" });
+    } finally {
+      setExportando(false);
+    }
+  };
 
   // ── States: no owner / loading / error ──────────────────────────────────────
 
@@ -879,7 +939,7 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
           <Button size="sm" variant="outline" onClick={doExportPdf} disabled={filtered.length === 0}>
             <FileDown className="mr-1 h-4 w-4" /> PDF
           </Button>
-          <Button size="sm" variant="outline" onClick={doExportExcel} disabled={filtered.length === 0}>
+          <Button size="sm" variant="outline" onClick={() => setRelatorioOpen(true)} disabled={isEmpty}>
             <SheetIcon className="mr-1 h-4 w-4" /> Excel
           </Button>
         </div>
@@ -899,7 +959,7 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
       ) : (
         <>
           {/* KPI cards */}
-          <div className="mb-6 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+          <div className="mb-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
             <button
               type="button"
               onClick={() => toggleStatusFilter("PENDENTE")}
@@ -964,6 +1024,21 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
               <div className="mt-2 text-2xl font-semibold tabular-nums">{concluidos}</div>
               <div className="mt-1.5 text-[11px] text-muted-foreground">entregues no prazo</div>
             </button>
+
+            <button
+              type="button"
+              onClick={() => toggleStatusFilter("NAO_CUMPRIDA")}
+              className={cn(
+                "rounded-lg border px-4 py-3.5 text-left transition-colors hover:bg-card/80",
+                statusFilter === "NAO_CUMPRIDA"
+                  ? "border-primary/60 bg-primary/10 ring-1 ring-primary/30"
+                  : "border-border bg-card/50"
+              )}
+            >
+              <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Não cumpridos no mês</div>
+              <div className="mt-2 text-2xl font-semibold tabular-nums">{naoCumpridos}</div>
+              <div className="mt-1.5 text-[11px] text-muted-foreground">fora dos alertas</div>
+            </button>
           </div>
 
           {/* Category filters */}
@@ -1012,6 +1087,7 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
                         inst={inst}
                         busy={busy}
                         onConcluir={(i) => concluirMut.mutate(i)}
+                        onNaoCumprida={(i) => naoCumpridaMut.mutate(i)}
                         onReabrir={(i) => reabrirMut.mutate(i)}
                         onEditar={openEdit}
                         onExcluir={(i) => setDeleteTarget(i)}
@@ -1042,6 +1118,14 @@ export function PrazosContent({ owner, ownerName, emptyOwnerMessage, emptyStateH
         onOpenChange={setFormOpen}
         initial={formInitial}
         onCreated={handleCreated}
+      />
+
+      <RelatorioDialog
+        open={relatorioOpen}
+        onOpenChange={setRelatorioOpen}
+        ciclo={calCiclo}
+        busy={exportando}
+        onExport={doExportExcel}
       />
 
       {/* Delete confirmation */}

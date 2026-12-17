@@ -16,6 +16,8 @@ export const prazoKeys = {
     ["prazos", "instancias", ...ownerKeyPart(owner), ciclo ?? "atual"] as const,
   /** Obligations (rules) of a fund/Gestora. */
   obrigacoes: (owner: PrazoOwner) => ["prazos", "obrigacoes", ...ownerKeyPart(owner)] as const,
+  /** The notes of every cycle of one obligation. */
+  notasObrigacao: (obrigacaoId: string) => ["prazos", "notas-obrigacao", obrigacaoId] as const,
 };
 
 export const alertaKeys = {
